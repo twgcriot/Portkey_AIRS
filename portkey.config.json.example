@@ -1,0 +1,4 @@
+{
+  "input_guardrails": ["gr-replace-with-your-guardrail-id"],
+  "output_guardrails": ["gr-replace-with-your-guardrail-id"]
+}

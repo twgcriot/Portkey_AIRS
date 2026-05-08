@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portkey Gateway – Ollama</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f0f12;
+      --surface: #18181c;
+      --border: #2a2a32;
+      --text: #e4e4e7;
+      --muted: #71717a;
+      --accent: #22c55e;
+      --accent-dim: #16a34a;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Outfit', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 2rem 1.5rem;
+    }
+    header {
+      margin-bottom: 2rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .subtitle {
+      font-size: 0.875rem;
+      color: var(--muted);
+      margin-top: 0.25rem;
+    }
+    .form-group {
+      margin-bottom: 1.25rem;
+    }
+    label {
+      display: block;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 0.5rem;
+    }
+    textarea {
+      width: 100%;
+      min-height: 120px;
+      padding: 0.875rem 1rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.9rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      resize: vertical;
+      transition: border-color 0.2s;
+    }
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    textarea::placeholder {
+      color: var(--muted);
+    }
+    button {
+      font-family: inherit;
+      font-size: 0.9375rem;
+      font-weight: 500;
+      padding: 0.625rem 1.25rem;
+      background: var(--accent);
+      color: #0a0a0a;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover {
+      background: var(--accent-dim);
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .response {
+      margin-top: 2rem;
+      padding: 1.25rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: none;
+    }
+    .response.visible { display: block; }
+    .response.blocked { border-color: var(--danger); }
+    .response.success { border-color: var(--accent); }
+    .response-section {
+      margin-bottom: 1rem;
+    }
+    .response-section:last-child { margin-bottom: 0; }
+    .response-label {
+      font-size: 0.75rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 0.375rem;
+    }
+    .response-content {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.875rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .response-content.json {
+      background: #0a0a0c;
+      padding: 0.875rem;
+      border-radius: 6px;
+      overflow-x: auto;
+    }
+    .status-badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 500;
+      padding: 0.25rem 0.5rem;
+      border-radius: 4px;
+    }
+    .status-badge.blocked { background: rgba(239, 68, 68, 0.2); color: var(--danger); }
+    .status-badge.success { background: rgba(34, 197, 94, 0.2); color: var(--accent); }
+    .status-badge.error { background: rgba(245, 158, 11, 0.2); color: var(--warn); }
+    .loading {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-right: 0.5rem;
+      vertical-align: middle;
+    }
+    .banner-warn {
+      margin-bottom: 1.25rem;
+      padding: 0.875rem 1rem;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid var(--warn);
+      border-radius: 8px;
+      font-size: 0.875rem;
+      color: var(--text);
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Portkey Gateway</h1>
+      <p class="subtitle">Requests go to <code>{{ gateway_url }}</code> · Ollama host from env · OpenAI-compatible <code>/v1/chat/completions</code></p>
+    </header>
+
+    {% if setup_warning %}
+    <div class="banner-warn">{{ setup_warning }}</div>
+    {% endif %}
+
+    <form id="chat-form">
+      <div class="form-group">
+        <label for="prompt">Prompt</label>
+        <textarea id="prompt" name="prompt" placeholder="Enter your prompt here…" required></textarea>
+      </div>
+      <button type="submit" id="submit-btn">Send</button>
+    </form>
+
+    <div id="response" class="response">
+      <div class="response-section" id="setup-response-section" style="display: none;">
+        <div id="setup-note" class="banner-warn"></div>
+      </div>
+      <div class="response-section">
+        <div class="response-label">Status</div>
+        <div id="status"></div>
+      </div>
+      <div class="response-section" id="gateway-section">
+        <div class="response-label">Gateway</div>
+        <div id="gateway-meta" class="response-content"></div>
+      </div>
+      <div class="response-section" id="content-section">
+        <div class="response-label">Response</div>
+        <div id="content" class="response-content"></div>
+      </div>
+      <div class="response-section" id="summary-section">
+        <div class="response-label">Error summary</div>
+        <pre id="error-summary" class="response-content json"></pre>
+      </div>
+      <div class="response-section" id="raw-section">
+        <div class="response-label">Full payload</div>
+        <pre id="raw-response" class="response-content json"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('chat-form');
+    const prompt = document.getElementById('prompt');
+    const submitBtn = document.getElementById('submit-btn');
+    const responseEl = document.getElementById('response');
+    const statusEl = document.getElementById('status');
+    const gatewayEl = document.getElementById('gateway-meta');
+    const gatewaySection = document.getElementById('gateway-section');
+    const contentEl = document.getElementById('content');
+    const contentSection = document.getElementById('content-section');
+    const summaryEl = document.getElementById('error-summary');
+    const summarySection = document.getElementById('summary-section');
+    const rawEl = document.getElementById('raw-response');
+    const rawSection = document.getElementById('raw-section');
+    const setupResponseSection = document.getElementById('setup-response-section');
+    const setupNoteEl = document.getElementById('setup-note');
+
+    function setLoading(loading) {
+      submitBtn.disabled = loading;
+      submitBtn.innerHTML = loading ? '<span class="loading"></span>Sending…' : 'Send';
+    }
+
+    function showResponse(data, err) {
+      responseEl.classList.remove('blocked', 'success', 'visible');
+      responseEl.classList.add('visible');
+
+      if (err) {
+        statusEl.innerHTML = '<span class="status-badge error">Error</span>';
+        contentSection.style.display = 'block';
+        contentEl.textContent = err.message || JSON.stringify(err);
+        gatewaySection.style.display = 'none';
+        summarySection.style.display = 'none';
+        rawSection.style.display = 'block';
+        setupResponseSection.style.display = 'none';
+        rawEl.textContent = JSON.stringify({ error: err }, null, 2);
+        return;
+      }
+
+      if (data.setup_warning) {
+        setupResponseSection.style.display = 'block';
+        setupNoteEl.textContent = data.setup_warning;
+      } else {
+        setupResponseSection.style.display = 'none';
+      }
+
+      const blocked = data.blocked;
+      statusEl.innerHTML = blocked
+        ? '<span class="status-badge blocked">Error</span> HTTP ' + (data.status || '')
+        : '<span class="status-badge success">OK</span> HTTP ' + (data.status || '');
+
+      responseEl.classList.add(blocked ? 'blocked' : 'success');
+
+      gatewaySection.style.display = 'block';
+      gatewayEl.textContent = (data.portkey_gateway_url ? data.portkey_gateway_url + ' · ' : '') + (data.gateway_meta || data.trace_id || '—');
+
+      contentSection.style.display = 'block';
+      if (data.error) {
+        const msg = data.error?.message || data.error?.error?.message || JSON.stringify(data.error);
+        contentEl.textContent = msg;
+      } else {
+        contentEl.textContent = data.content || '—';
+      }
+
+      if (data.error_summary && Object.keys(data.error_summary).length) {
+        summarySection.style.display = 'block';
+        summaryEl.textContent = JSON.stringify(data.error_summary, null, 2);
+      } else {
+        summarySection.style.display = 'none';
+      }
+
+      rawSection.style.display = 'block';
+      rawEl.textContent = JSON.stringify(data, null, 2);
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = prompt.value.trim();
+      if (!text) return;
+
+      setLoading(true);
+      responseEl.classList.remove('visible');
+
+      try {
+        const res = await fetch('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: text, max_tokens: 256 }),
+        });
+        const data = await res.json().catch(() => ({}));
+        const errMsg = data.error?.message || (typeof data.error === 'string' ? data.error : null);
+        if (errMsg && !data.blocked && res.status >= 400) {
+          showResponse(null, { message: errMsg });
+        } else {
+          showResponse(data);
+        }
+      } catch (err) {
+        showResponse(null, { message: err.message || 'Network error' });
+      } finally {
+        setLoading(false);
+      }
+    });
+  </script>
+</body>
+</html>
